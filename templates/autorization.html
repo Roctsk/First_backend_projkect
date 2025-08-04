@@ -5,50 +5,131 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Зареєструватися</title>
     <style>
-        body{
-            background: #f0f2f5;
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            height: 100vh;
+            background: linear-gradient(135deg, #74ebd5 0%, #ACB6E5 100%);
             display: flex;
             justify-content: center;
             align-items: center;
-            height: 100vh;
+            animation: fadeIn 1.2s ease-in;
         }
 
-        .login{
-            background-color: #cceeff;
-            border-radius: 60px;
-            padding: 70px;
-            border-radius: 8px;
-            width: 300px;
-            text-align: center;
-            margin-bottom: 20px;
-            color: black;
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
         }
-        input[type="text"],input[type="password"]{
+
+        .login-container {
+            background: white;
+            padding: 40px;
+            border-radius: 16px;
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2);
             width: 100%;
-            padding: 14px;
-            border: none;
-            margin-top: 8px;
-            margin-bottom: 15px;
-            font-size: 14px;
-            border-radius: 25px;
+            max-width: 350px;
+            text-align: center;
+            animation: slideIn 0.5s ease forwards;
+            }
+
+        .form-hidden {
+            display: none;
+            animation: none;
         }
 
-        button{
-            width: 108%;
-            padding: 10px;
+
+        @keyframes slideIn {
+            from { transform: translateY(100px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+
+        h2 {
+            margin-bottom: 24px;
+            color: #333;
+        }
+
+        input[type="text"], input[type="password"] {
+            width: 100%;
+            padding: 12px;
+            margin-bottom: 20px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            transition: all 0.3s ease;
+            font-size: 15px;
+        }
+
+        input[type="text"]:focus, input[type="password"]:focus {
+            border-color: #4ecdc4;
+            box-shadow: 0 0 8px rgba(78, 205, 196, 0.5);
+            outline: none;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
             background: #4ecdc4;
-            border-radius: 15px;
-            font-weight: bold;
             border: none;
+            color: white;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.3s ease;
+            font-size: 16px;
+        }
+
+        button:hover {
+            background: #38bfb2;
+        }
+
+        .footer-text {
+            margin-top: 20px;
+            font-size: 14px;
+            color: #666;
         }
     </style>
 </head>
 <body>
-    <form action="/login-form" method="post" class="login">
-        <h2>Реєстрація</h2>
-        <input type="text" id ="username" name="username" placeholder="Ведіть ім'я" required>
-        <input type="password" name="password" id ="password"  placeholder="Ведіть пароль" required>
-        <button type="submit">Увійти</button>
+    <form action="/login-form" method="post" class="login-container form-active" id="login-form">
+        <h2 id="form-title">Увійти</h2>
+        <input type="text" id="username" name="username" placeholder="Введіть ім'я" required>
+        <input type="password" id="password" name="password" placeholder="Введіть пароль" required>
+        <button type="submit" id="submit-btn">Увійти</button>
+        <div class="footer-text"  id="footer-text">
+            Ще не маєте акаунту? <a href=""  id ="show-register" style="text-decoration: none; color:#38bfb2;">Зареєструйтесь</a>
+        </div>
     </form>
+    <form action="/register-form" method="post" class="login-container form-hidden" id="register-form">
+        <h2>Зареєструватися</h2>
+        <input type="text" id="username" name="username" placeholder="Введіть ім'я" required>
+        <input type="password" id="password" name="password" placeholder="Введіть пароль" required>
+        <button type="submit" id="submit-btn-register">Зареєструватися</button>
+        <div class="footer-text">
+            Вже маєте акаунт? <a href="#" id="show-login" style="color:#38bfb2; text-decoration:none;">Увійти</a>
+        </div>
+    </form>
+    <script>
+        const loginForm = document.getElementById('login-form');
+        const registerForm = document.getElementById('register-form');
+
+        document.getElementById('show-register').addEventListener('click', function(e) {
+            e.preventDefault();
+            loginForm.classList.add('form-hidden');
+            registerForm.classList.remove('form-hidden');
+            // можна додати анімацію повторно, якщо потрібно
+        });
+
+        document.getElementById('show-login').addEventListener('click', function(e) {
+            e.preventDefault();
+            registerForm.classList.add('form-hidden');
+            loginForm.classList.remove('form-hidden');
+        });
+
+
+    </script>
 </body>
 </html>

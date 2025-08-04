@@ -34,18 +34,6 @@ app = FastAPI()
 templates = Jinja2Templates(directory="templates")
 
 
-@app.get("/login", response_class=HTMLResponse)
-def show_login_form(request:Request):
-    return templates.TemplateResponse("autorization.html",{"request":request})
-
-@app.post("/login-form")
-def login_form():
-    return RedirectResponse("/rer",status_code=303)
-
-@app.get("/rer", response_class=HTMLResponse)
-def index(request:Request):
-    return templates.TemplateResponse("index.html",{"request":request})
-
 
 DATABASE_URL = "sqlite:///./notes1.db"
 
@@ -122,26 +110,78 @@ def authenticate_user(username:str , password: str, db: Session):
         return None
     return user
 
-def get_current_user(token: str = Depends(oauth2_scheme),db:Session = Depends(get_db) ):
+def get_current_user(request: Request, db: Session = Depends(get_db)):
+    token = request.cookies.get("access_token")
+    if not token:
+        raise HTTPException(status_code=401, detail="Не авторизований")
+
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        scheme, _, token_value = token.partition(" ") 
+        payload = jwt.decode(token_value, SECRET_KEY, algorithms=[ALGORITHM])
         username: str = payload.get("sub")
         if username is None:
-            raise HTTPException(status_code=404, detail="Користувача не хнайдено")
+            raise HTTPException(status_code=404, detail="Користувача не знайдено")
         
         user = db.query(UserDB).filter(UserDB.username == username).first()
         if user is None:
-             raise HTTPException(status_code=404, detail="Користувача не знайдено")
+            raise HTTPException(status_code=404, detail="Користувача не знайдено")
         return user
     except JWTError:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Could not validate credentials",
+            status_code=401,
+            detail="Невірні облікові дані",
             headers={"WWW-Authenticate": "Bearer"},
-    )
+        )
 
 
+@app.get("/register-form", response_class=HTMLResponse)
+def register_form(request: Request):
+    return templates.TemplateResponse("index.html", {"request": request})
 
+@app.post("/register-form")
+def register_forms(request: Request, username: str = Form(...), password: str = Form(...), db: Session = Depends(get_db)):
+    existing_user = db.query(UserDB).filter(UserDB.username == username).first()
+    if existing_user:
+        return templates.TemplateResponse("register_error.html", {"request": request, "message": "Користувач з таким ім'ям уже існує"}, status_code=400)
+
+    hashed_password = get_password_hash(password)
+    new_user = UserDB(username=username, hashed_password=hashed_password)
+    db.add(new_user)
+    db.commit()
+    db.refresh(new_user)
+
+    access_token = create_access_token(data={"sub": new_user.username})
+
+    response = RedirectResponse(url="/gen", status_code=303)
+    response.set_cookie(key="access_token", value=f"Bearer {access_token}", httponly=True)
+    return response
+
+
+@app.post("/login-form")
+def login_form(request: Request,username: str = Form(...),password: str = Form(...),db:Session = Depends(get_db)):
+    user = db.query(UserDB).filter(UserDB.username == username).first()
+
+    if not user or not verife_password(password, user.hashed_password):
+        return templates.TemplateResponse("login_error.html",{"request": request, "message": "Невірне ім'я користувача або пароль"},status_code=401)
+
+    access_token = create_access_token(data={"sub": user.username})
+
+    response = RedirectResponse(url="/gen", status_code=303)
+    response.set_cookie(key="access_token", value=f"Bearer {access_token}", httponly=True)
+    return response
+
+@app.get("/", response_class=HTMLResponse)
+def show_login_form(request:Request):
+    return templates.TemplateResponse("autorization.html",{"request":request})
+
+@app.get("/gen",response_class = HTMLResponse)
+def general_page(request: Request,db:Session = Depends(get_db), user: UserDB = Depends(get_current_user)):
+    notes = db.query(NoteDB).order_by(NoteDB.created_at.desc()).all()
+    return templates.TemplateResponse("index.html", {
+        "request": request,
+        "notes": notes,
+        "user": user 
+    })
 #Ренєстрація
 @app.post("/register", response_model=User)
 def register_user(user:UserCreate,db:Session = Depends(get_db) ):
@@ -181,10 +221,6 @@ quotes = [
     {"id": 4, "title": "Твоя сила — в твоїй наполегливості."},
     {"id": 5, "title": "Не бійся починати знову, бо це шанс зробити краще."},
 ]
-@app.get("/",response_class = HTMLResponse)
-def read_root(request: Request,db:Session = Depends(get_db)):
-    notes = db.query(NoteDB).order_by(NoteDB.created_at.desc()).all()
-    return templates.TemplateResponse("index.html",{"request": request, "notes":notes})
 
 
 @app.post("/notes/form")
