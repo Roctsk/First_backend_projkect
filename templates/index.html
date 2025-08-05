@@ -74,29 +74,266 @@
         button:hover {
             background: #005fa3;
         }
+
+        a {
+            text-decoration: none;
+            padding: 15px 20px;
+            border-radius: 50px;
+            border: 2px solid;
+            font-weight: bold;
+            transition: all 0.3s ease;
+        }
+
+        .red {
+            color: red;
+            border-color: red;
+        }
+
+        a.active.red:hover {
+            opacity: 0.9;
+        }
+
+        .green {
+            color: green;
+            border-color: green;
+        }
+
+        .green:hover {
+            background-color: green;
+            color: white;
+        }
+
+        .orange {
+            color: white;
+            background-color: orange;
+            border-color: orange;
+        }
+
+        .orange:hover {
+            opacity: 0.8;
+        }
+
+        .blue {
+            color: blue;
+            border-color: blue;
+        }
+
+        .blue:hover {
+            background-color: blue;
+            color: white;
+        }
+
+        .container {
+            display: flex;
+            gap: 15px; 
+            margin-bottom: 20px;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        a.active.orange {
+            background-color: orange;
+            color: white;
+        }
+
+        a.active.blue {
+            background-color: blue;
+            color: white;
+        }
+
+        a.active.red {
+            background-color: red;
+            color: white;
+        }
+
+        a.active.green {
+            background-color: green;
+            color: white;
+        }
+
+        a:not(.active).orange {
+            background-color: transparent;
+            color: orange;
+        }
+
+        a:not(.active).blue {
+            background-color: transparent;
+            color: blue;
+        }
+
+        a:not(.active).red {
+            background-color: transparent;
+            color: red;
+        }
+
+        a:not(.active).green {
+            background-color: transparent;
+            color: green;
+        }
+
     </style>
 </head>
 <body>
-    <h1>Мої нотатки</h1>
-    <ul>
-        {% for note in notes %}
-            <li>
-                <strong>{{ note.title }}</strong>
-                {{ note.content }}
-            </li>
-        {% else %}
-            <li>Немає жодної нотатки.</li>
-        {% endfor %}
-    </ul>
-
-    <h2>Додати нову нотатку</h2>
-    <form method="post" action="/notes/form">
-        <label for="title">Назва</label>
-        <input type="text" id="title" name="title" required>
-        <label for="content">Зміст</label>
-        <textarea id="content" name="content" rows="4" required></textarea>
-        <button type="submit">Зберегти</button>
-    </form>
+    <div class="container">
+        <a href="#"  class="blue active"   onclick="showSection('notesSection', this)">Мої нотатки</a>
+        <a href="#" class="orange"  onclick="showSection('tasksSection', this)">Отримати Завдання</a>
+        <a href="#" class="red"  onclick="showSection('updateSection', this)">Оновити нотатку</a>
+        <a href="#" class="green"  onclick="showSection('searchSection', this)">Знайти нотатку</a>
     </div>
+    <div id="notesSection">
+        <h1>Мої нотатки</h1>
+        <ul>
+            {% for note in notes %}
+                <li>
+                    <strong>{{ note.title }}</strong>
+                    {{ note.content }}
+                </li>
+            {% else %}
+                <li>Немає жодної нотатки.</li>
+            {% endfor %}
+        </ul>
+
+        <h2>Додати нову нотатку</h2>
+        <form method="post" action="/notes/form">
+            <label for="title">Назва</label>
+            <input type="text" id="title" name="title" required>
+            <label for="content">Зміст</label>
+            <textarea id="content" name="content" rows="4" required></textarea>
+            <button type="submit">Зберегти</button>
+        </form>
+    </div>
+        <!--  Завдання -->
+        <div id="tasksSection" class="hidden">
+            <h2>Отримати Завдання</h2>
+            <button onclick="fetchRandomTask()">Отримати завдання</button>
+            <div id="taskResult" style="margin-top: 15px; font-weight: bold;"></div>
+        </div>
+
+        <!--  Оновити нотатку -->
+        <div id="updateSection" class="hidden">
+            <h2>Оновити нотатку</h2>
+            <form id="updateNoteForm">
+                <label for="noteId">ID нотатки</label>
+                <input type="text" id="noteId" name="noteId" placeholder="Введи ID нотатки">
+        
+                <label for="newTitle">Нова назва</label>
+                <input type="text" id="newTitle" name="newTitle" placeholder="Нова назва">
+        
+                <label for="newContent">Новий зміст</label>
+                <textarea id="newContent" name="newContent" rows="4" placeholder="Новий зміст нотатки"></textarea>
+        
+                <button type="button" onclick="updateNote()">Оновити</button>
+            </form>
+            <div id="updateResult" style="margin-top:15px; font-weight:bold;"></div>
+        </div>
+
+            <!--  Пошук нотатки -->
+        <div id="searchSection" class="hidden">
+            <h2>Пошук нотатки</h2>
+            <form id="searchForm" onsubmit="event.preventDefault(); searchNotes();">
+                <label for="searchQuery">Введіть ключові слова</label>
+                <input type="text" id="searchQuery" name="searchQuery" placeholder="пошук...">
+                <button type="submit">Шукати</button>
+            </form>
+            <ul id="searchResults" style="margin-top:20px;"></ul>
+        </div>
+        <script>
+            function showSection(sectionId, clickedBtn) {
+                const sections = ['notesSection', 'tasksSection', 'updateSection', 'searchSection'];
+                sections.forEach(id => {
+                    document.getElementById(id).classList.add('hidden');
+                });
+                document.getElementById(sectionId).classList.remove('hidden');
+
+                const allButtons = document.querySelectorAll('.container a');
+                allButtons.forEach(btn => btn.classList.remove('active'));
+
+                clickedBtn.classList.add('active');
+            }
+
+            async function fetchRandomTask() {
+                try {
+                    const response = await fetch('/notes/random');
+                    if (!response.ok) throw new Error('Помилка при завантаженні завдання');
+                    const data = await response.json();
+                    document.getElementById('taskResult').innerText = `Завдання: ${data.title}`;
+                } catch (error) {
+                    document.getElementById('taskResult').innerText = 'Помилка: ' + error.message;
+                }
+            }
+            async function updateNote() {
+                const noteId = document.getElementById('noteId').value.trim();
+                const newTitle = document.getElementById('newTitle').value.trim();
+                const newContent = document.getElementById('newContent').value.trim();
+                const resultDiv = document.getElementById('updateResult');
+
+                if (!noteId) {
+                    resultDiv.innerText = "Введіть ID нотатки.";
+                    return;
+                }
+                if (!newTitle || !newContent) {
+                    resultDiv.innerText = "Введіть нову назву і зміст нотатки.";
+                    return;
+                }
+
+                try {
+                    const response = await fetch(`/notes/${noteId}`, {
+                        method: "PUT",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({ title: newTitle, content: newContent })
+                    });
+
+                    if (response.ok) {
+                        const data = await response.json();
+                        resultDiv.innerText = `Нотатку оновлено: ${data.title}`;
+                    } else {
+                        const errorData = await response.json();
+                        resultDiv.innerText = `Помилка: ${errorData.detail || 'Не вдалося оновити нотатку'}`;
+                    }
+                } catch (error) {
+                    resultDiv.innerText = `Помилка: ${error.message}`;
+                }
+            }
+
+            async function searchNotes() {
+                const query = document.getElementById('searchQuery').value.trim();
+                const resultsList = document.getElementById('searchResults');
+                resultsList.innerHTML = '';
+
+                if (!query) {
+                    resultsList.innerHTML = '<li>Введіть ключове слово для пошуку.</li>';
+                    return;
+                }
+
+                try {
+                    const response = await fetch(`/notes/search?query=${encodeURIComponent(query)}`);
+                    if (response.ok) {
+                        const notes = await response.json();
+                        if (notes.length === 0) {
+                            resultsList.innerHTML = '<li>Нотатки не знайдені.</li>';
+                        } else {
+                            notes.forEach(note => {
+                                const li = document.createElement('li');
+                                li.innerHTML = `<strong>${note.title}</strong><br>${note.content}`;
+                                li.style.background = '#fff';
+                                li.style.border = '1px solid #ddd';
+                                li.style.marginBottom = '10px';
+                                li.style.padding = '15px';
+                                li.style.borderRadius = '6px';
+                                resultsList.appendChild(li);
+                            });
+                        }
+                    } else {
+                        resultsList.innerHTML = `<li>Помилка пошуку: ${response.status}</li>`;
+                    }
+                } catch (error) {
+                    resultsList.innerHTML = `<li>Помилка: ${error.message}</li>`;
+                }
+            }
+        </script>
 </body>
 </html>

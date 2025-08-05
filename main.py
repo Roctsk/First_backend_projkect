@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException, Depends, status, Request, Form, Query
+from fastapi import FastAPI, HTTPException, Depends, status, Request, Form, Query , Security
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
@@ -7,18 +7,21 @@ from sqlalchemy import Column, Integer, String, DateTime, create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base, Session
 from datetime import datetime, timedelta
 from jose import jwt, JWTError
-from typing import List
+from typing import List ,Optional
 import uvicorn
 import random
 from passlib.context import CryptContext
 #First_backend_projkect
+
+
 
 SECRET_KEY = "a098faef9a8f8awefawef8a98dfasdfawef09are"
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/token")
+
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/token", auto_error=False)
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated = "auto")
 
@@ -27,6 +30,7 @@ def verife_password(plain_password, hashed_password):
 
 def get_password_hash(password):
     return pwd_context.hash(password)
+
 
 
 #uvicorn main:app --reload
@@ -40,6 +44,8 @@ DATABASE_URL = "sqlite:///./notes1.db"
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread":False})
 SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
 Base = declarative_base()
+
+
 
 
 class NoteDB(Base):
@@ -97,6 +103,8 @@ def get_db():
         db.close()
 
 
+
+
 def create_access_token(data:dict):
     to_encode = data.copy()
     expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
@@ -110,18 +118,27 @@ def authenticate_user(username:str , password: str, db: Session):
         return None
     return user
 
-def get_current_user(request: Request, db: Session = Depends(get_db)):
-    token = request.cookies.get("access_token")
+
+def get_current_user(
+    request: Request,
+    token: Optional[str] = Security(oauth2_scheme),
+    db: Session = Depends(get_db)
+):
+    # Отримуємо токен з куків, якщо немає в заголовку
+    cookie_token = request.cookies.get("access_token")
+    if cookie_token:
+        scheme, _, token_value = cookie_token.partition(" ")
+        token = token_value
+
     if not token:
         raise HTTPException(status_code=401, detail="Не авторизований")
 
     try:
-        scheme, _, token_value = token.partition(" ") 
-        payload = jwt.decode(token_value, SECRET_KEY, algorithms=[ALGORITHM])
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         username: str = payload.get("sub")
         if username is None:
             raise HTTPException(status_code=404, detail="Користувача не знайдено")
-        
+
         user = db.query(UserDB).filter(UserDB.username == username).first()
         if user is None:
             raise HTTPException(status_code=404, detail="Користувача не знайдено")
@@ -133,6 +150,11 @@ def get_current_user(request: Request, db: Session = Depends(get_db)):
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+
+
+
+
+#Логіка реєстрації
 
 @app.get("/register-form", response_class=HTMLResponse)
 def register_form(request: Request):
@@ -146,9 +168,15 @@ def register_forms(request: Request, username: str = Form(...), password: str = 
 
     hashed_password = get_password_hash(password)
     new_user = UserDB(username=username, hashed_password=hashed_password)
-    db.add(new_user)
-    db.commit()
-    db.refresh(new_user)
+
+    try:
+        db.add(new_user)
+        db.commit()
+        db.refresh(new_user)
+    except Exception as e:
+        db.rollback()
+        print(f"Помилка при реєстрації: {e}")
+        return templates.TemplateResponse("register_error.html", {"request": request, "message": "Помилка бази даних. Спробуй ще раз."}, status_code=500)
 
     access_token = create_access_token(data={"sub": new_user.username})
 
@@ -156,6 +184,20 @@ def register_forms(request: Request, username: str = Form(...), password: str = 
     response.set_cookie(key="access_token", value=f"Bearer {access_token}", httponly=True)
     return response
 
+@app.post("/register", response_model=User)
+def register_user(user:UserCreate,db:Session = Depends(get_db) ):
+    existing_user = db.query(UserDB).filter(UserDB.username == user.username).first()
+    if existing_user:
+        raise HTTPException(status_code=400, detail="Користувач вже існує")
+    
+    hashed_password = get_password_hash(user.password)
+    new_user = UserDB(username=user.username, hashed_password=hashed_password)
+    db.add(new_user)
+    db.commit()
+    db.refresh(new_user)
+    return new_user
+
+#Логіка логіна
 
 @app.post("/login-form")
 def login_form(request: Request,username: str = Form(...),password: str = Form(...),db:Session = Depends(get_db)):
@@ -174,28 +216,6 @@ def login_form(request: Request,username: str = Form(...),password: str = Form(.
 def show_login_form(request:Request):
     return templates.TemplateResponse("autorization.html",{"request":request})
 
-@app.get("/gen",response_class = HTMLResponse)
-def general_page(request: Request,db:Session = Depends(get_db), user: UserDB = Depends(get_current_user)):
-    notes = db.query(NoteDB).order_by(NoteDB.created_at.desc()).all()
-    return templates.TemplateResponse("index.html", {
-        "request": request,
-        "notes": notes,
-        "user": user 
-    })
-#Ренєстрація
-@app.post("/register", response_model=User)
-def register_user(user:UserCreate,db:Session = Depends(get_db) ):
-    existing_user = db.query(UserDB).filter(UserDB.username == user.username).first()
-    if existing_user:
-        raise HTTPException(status_code=400, detail="Користувач вже існує")
-    
-    hashed_password = get_password_hash(user.password)
-    new_user = UserDB(username=user.username, hashed_password=hashed_password)
-    db.add(new_user)
-    db.commit()
-    db.refresh(new_user)
-    return new_user
-
 @app.post("/token", response_model=Token)
 def login_for_access_token(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
     user = authenticate_user(form_data.username , form_data.password,db)
@@ -208,28 +228,31 @@ def login_for_access_token(form_data: OAuth2PasswordRequestForm = Depends(), db:
     access_token = create_access_token(data={"sub":user.username})
     return {"access_token": access_token, "token_type": "bearer"}
 
-@app.get("/secure-endpoint/")
-def secure_endpoint(username:str = Depends(get_current_user)):
-    return {"Meesage":f"Hello {username} ! You are authorized."}
 
+@app.get("/gen",response_class = HTMLResponse)
+def general_page(request: Request,db:Session = Depends(get_db), user: UserDB = Depends(get_current_user)):
+    notes = db.query(NoteDB).order_by(NoteDB.created_at.desc()).all()
+    return templates.TemplateResponse("index.html", {
+        "request": request,
+        "notes": notes,
+        "user": user 
+    })
 
-
-quotes = [
-    {"id": 1, "title": "Не здавайся, бо саме цей крок може змінити все."},
-    {"id": 2, "title": "Кожна невдача — це крок до успіху."},
-    {"id": 3, "title": "Великі речі починаються з маленьких кроків."},
-    {"id": 4, "title": "Твоя сила — в твоїй наполегливості."},
-    {"id": 5, "title": "Не бійся починати знову, бо це шанс зробити краще."},
-]
 
 
 @app.post("/notes/form")
-def create_note_from_form(title: str = Form(...),content: str = Form(...),db: Session = Depends(get_db)):
-    new_note = NoteDB(title=title.strip(), content=content.strip())
-    db.add(new_note)
-    db.commit()
-    db.refresh(new_note)
-    return RedirectResponse(url="/", status_code=303)
+def create_note_from_form(title: str = Form(...),content: str = Form(...),db: Session = Depends(get_db),user: UserDB = Depends(get_current_user)):
+    try:
+        new_note = NoteDB(title=title.strip(), content=content.strip())
+        db.add(new_note)
+        db.commit()
+        db.refresh(new_note)
+    except Exception as e:
+        db.rollback()  
+        print(f"Помилка при збереженні нотатки: {e}")
+        raise HTTPException(status_code=500, detail="Не вдалося зберегти нотатку")
+    return RedirectResponse(url="/gen", status_code=303)
+
 #  Створити нотатку
 @app.post("/notes/",response_model=Note)
 def create_note(note:NoteCreate,db:Session = Depends(get_db), username: str = Depends(get_current_user)):
@@ -239,10 +262,13 @@ def create_note(note:NoteCreate,db:Session = Depends(get_db), username: str = De
     db.refresh(new_note)
     return new_note
 
+
+
 # Отримати всі нотатки
 @app.get("/notes/", response_model=List[Note])
 def get_notes(db:Session = Depends(get_db), username: str = Depends(get_current_user)):
     return db.query(NoteDB).all()
+
 
 # Отримати нотатку за айді
 @app.get("/notes/{note_id:int}",response_model=Note)
@@ -286,10 +312,16 @@ def search_note(query: str = Query(..., min_length=1), db:Session = Depends(get_
     
         
 #Рандом нотатка
-
+tasks = [
+    {"id": 1, "title": "Пробігти 10 км на свіжому повітрі."},
+    {"id": 2, "title": "Зробити 100 віджимань за день (можна з перервами)."},
+    {"id": 3, "title": "Присісти 200 разів упродовж дня."},
+    {"id": 4, "title": "Виконати планку 3 хвилини сумарно (по 1 хв 3 рази)."},
+    {"id": 5, "title": "Пройти 15 000 кроків протягом дня."},
+]
 @app.get("/notes/random")
 def random_note():
-    return random.choice(quotes)
+    return random.choice(tasks)
 
 
 if __name__ == "__main__":
